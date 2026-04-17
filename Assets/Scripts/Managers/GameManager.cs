@@ -50,6 +50,7 @@ public class GameManager : MonoBehaviour
     private bool isLoseState = false;
     private Card selectedCard1 = null;
     private Card selectedCard2 = null;
+    private string pendingOp = null;
 
     // -------------------------------------------------------------------------
 
@@ -88,11 +89,12 @@ public class GameManager : MonoBehaviour
 
         selectedCard1 = null;
         selectedCard2 = null;
+        pendingOp = null;
         endPanel.SetActive(false);
         UpdateClearButton();
     }
 
-    // Called by Card.OnClick
+    // Called by Card.OnClick — new flow: Card1 → Operator → Card2 → auto-compute
     public void OnCardSelected(Card card)
     {
         if (selectedCard1 == null)
@@ -102,25 +104,47 @@ public class GameManager : MonoBehaviour
             calculationManager.SelectNumber(card.GetValue());
             selectedText.text = card.GetValue().ToString();
         }
-        else if (selectedCard2 == null && card != selectedCard1)
+        else if (pendingOp == null && card != selectedCard1)
+        {
+            // Re-select first card before an operator is chosen
+            selectedCard1.SetSelected(false);
+            calculationManager.ClearSelection();
+            selectedCard1 = card;
+            card.SetSelected(true);
+            calculationManager.SelectNumber(card.GetValue());
+            selectedText.text = card.GetValue().ToString();
+        }
+        else if (pendingOp != null && card != selectedCard1)
         {
             selectedCard2 = card;
             card.SetSelected(true);
             calculationManager.SelectNumber(card.GetValue());
-            selectedText.text += " , " + card.GetValue();
+            TriggerCompute();
         }
         UpdateClearButton();
     }
 
+    // Called by operator buttons — stores the operator and waits for second card
     public void OnOperatorPressed(string op)
     {
-        Debug.Log($"[GM] Operator pressed: {op} | sel1={selectedCard1?.name} sel2={selectedCard2?.name}");
+        if (selectedCard1 == null || pendingOp != null) return;
+        Debug.Log($"[GM] Operator pending: {op} | sel1={selectedCard1.name}");
+        pendingOp = op;
+        selectedText.text = selectedCard1.GetValue() + " " + op + " ?";
+        UpdateClearButton();
+    }
+
+    private void TriggerCompute()
+    {
+        Debug.Log($"[GM] Computing: {selectedCard1.GetValue()} {pendingOp} {selectedCard2.GetValue()}");
+        string op = pendingOp;
+        pendingOp = null;
+
         int? result = calculationManager.Compute(op);
-        Debug.Log($"[GM] Result: {(result.HasValue ? result.Value.ToString() : "null (invalid or incomplete selection)")}");
+        Debug.Log($"[GM] Result: {(result.HasValue ? result.Value.ToString() : "null (invalid)")}");
 
         if (result == null)
         {
-            calculationManager.ClearSelection(); // sync if only 1 card was selected
             selectedCard1?.SetSelected(false);
             selectedCard2?.SetSelected(false);
             selectedCard1 = null;
@@ -155,21 +179,22 @@ public class GameManager : MonoBehaviour
 
         if (won) { ShowEndPanel(); return; }
 
-        if (!CanReachTarget())
+        // Give the user at least 2 operations to fill the cache before declaring a loss
+        if (calculationManager.GetStepCount() >= 2 && !CanReachTarget())
         {
             Debug.Log("[GM] Lose: no path to target from current state.");
             ShowLosePanel();
         }
     }
 
-    // 2-step lookahead: returns false only when target is unreachable in any 2-move sequence
+    // 3-step lookahead: returns false only when target is unreachable in any 3-move sequence
     private bool CanReachTarget()
     {
         int target = levels[currentLevelIndex].target;
         var originals = new List<int>();
         foreach (Card c in cards)
             if (c.IsAvailable) originals.Add(c.GetValue());
-        return SearchReachable(originals, cacheManager.GetValues(), target, 2);
+        return SearchReachable(originals, cacheManager.GetValues(), target, 3);
     }
 
     private bool SearchReachable(List<int> orig, List<int> cache, int target, int depth)
@@ -261,22 +286,22 @@ public class GameManager : MonoBehaviour
         endPanel.SetActive(true);
     }
 
-    // Greys out ClearButton when nothing is selected — makes its purpose obvious
     private void UpdateClearButton()
     {
         if (clearButton != null)
-            clearButton.interactable = (selectedCard1 != null || selectedCard2 != null);
+            clearButton.interactable = (selectedCard1 != null || pendingOp != null);
     }
 
-    // Wire to ClearButton in Inspector — cancels the current card selection
+    // Wire to ClearButton in Inspector — cancels the current selection and pending operator
     public void OnClearSelection()
     {
-        Debug.Log($"[GM] Clear selection: deselecting {selectedCard1?.name}, {selectedCard2?.name}");
+        Debug.Log($"[GM] Clear selection: deselecting {selectedCard1?.name}, op={pendingOp}");
         calculationManager.ClearSelection();
         selectedCard1?.SetSelected(false);
         selectedCard2?.SetSelected(false);
         selectedCard1 = null;
         selectedCard2 = null;
+        pendingOp = null;
         selectedText.text = "";
         UpdateClearButton();
     }
