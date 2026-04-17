@@ -1,0 +1,30 @@
+# Project docs (local only, not for repo)
+Assets/Docs/
+Assets/Docs.meta
+
+# Unity generated
+Library/
+Temp/
+Obj/
+Build/
+Builds/
+Logs/
+UserSettings/
+MemoryCaptures/
+.vsconfig
+
+# Unity auto-generated project files
+*.csproj
+*.sln
+*.slnx
+
+# VS Code (per-machine, not shared)
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# JetBrains Rider
+.idea/
+*.user
